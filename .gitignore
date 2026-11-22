@@ -6,3 +6,4 @@ data/
 *.db
 adim*.bat
 adim*-log.txt
+.vscode/
