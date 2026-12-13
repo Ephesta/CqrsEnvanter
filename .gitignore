@@ -7,3 +7,4 @@ data/
 adim*.bat
 adim*-log.txt
 .vscode/
+.idea/
