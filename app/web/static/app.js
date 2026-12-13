@@ -19,7 +19,7 @@ const MOVEMENT_LABELS = { IN: "Giriş", OUT: "Çıkış", ADJUST: "Düzeltme" };
 const COMMANDS = { receive: "ReceiveStock", issue: "IssueStock", adjust: "AdjustStock" };
 
 let selectableProducts = [];
-let movement_type = "receive";
+let movementType = "receive";
 let currentProduct = null;
 
 // ------------------------------------------------------------------
@@ -33,7 +33,12 @@ async function api(method, url, body) {
   }
   const res = await fetch(url, opts);
   const text = await res.text();
-  const data = text ? JSON.parse(text) : {};
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    // JSON olmayan yanıt (ör. proxy hata sayfası): HTTP durum koduyla hata verilir.
+  }
   if (!res.ok) {
     const err = new Error(data.message || `HTTP ${res.status}`);
     err.code = data.error;
@@ -94,7 +99,7 @@ async function loadProducts() {
       <td><code>${esc(p.sku)}</code></td>
       <td>${esc(p.name)}${!p.is_active ? ' <span class="badge">pasif</span>' : ""}${p.is_low_stock ? ' <span class="badge warn">kritik</span>' : ""}</td>
       <td>${esc(p.category)}</td>
-      <td class="num"><strong>${num(p.quantity)}</strong> <small>/ min ${p.min_stock}</small></td>
+      <td class="num"><strong>${num(p.quantity)}</strong> <small>/ min ${num(p.min_stock)}</small></td>
       <td class="num">${money(p.stock_value)}</td>
       <td class="num"><span class="version">v${p.version}</span></td>
     </tr>`).join("");
@@ -122,8 +127,8 @@ function renderMovements(items, withProduct) {
     <li>
       <span class="mv mv-${m.movement_type.toLowerCase()}">${m.quantity > 0 ? "+" : ""}${m.quantity}</span>
       <div>
-        <span><strong>${MOVEMENT_LABELS[m.movement_type]}</strong>${withProduct ? ` · ${esc(m.product_name)}` : ""}</span>
-        <small>${esc(m.note) || "—"} · bakiye ${m.balance_after} · ${time(m.occurred_at)}</small>
+        <span><strong>${MOVEMENT_LABELS[m.movement_type] || esc(m.movement_type)}</strong>${withProduct ? ` · ${esc(m.product_name)}` : ""}</span>
+        <small>${esc(m.note) || "—"} · bakiye ${num(m.balance_after)} · ${time(m.occurred_at)}</small>
       </div>
     </li>`).join("");
 }
@@ -189,10 +194,10 @@ $("#form-register").addEventListener("submit", async (ev) => {
 
 document.querySelectorAll("#movement-type button").forEach((btn) =>
   btn.addEventListener("click", () => {
-    movement_type = btn.dataset.type;
+    movementType = btn.dataset.type;
     document.querySelectorAll("#movement-type button").forEach((b) => b.classList.toggle("active", b === btn));
-    $("#movement-cmd").textContent = COMMANDS[movement_type];
-    const adjust = movement_type === "adjust";
+    $("#movement-cmd").textContent = COMMANDS[movementType];
+    const adjust = movementType === "adjust";
     $("#qty-label span").textContent = adjust ? "Sayılan Miktar" : "Miktar";
     $("#note-label span").textContent = adjust ? "Açıklama (zorunlu)" : "Referans / Not";
   }));
@@ -208,12 +213,12 @@ $("#form-movement").addEventListener("submit", async (ev) => {
   const qty = parseInt(f.get("quantity") || "0", 10);
   const note = f.get("note");
 
-  const body = movement_type === "adjust"
+  const body = movementType === "adjust"
     ? { counted_quantity: qty, reason: note, expected_version }
     : { quantity: qty, reference: note, expected_version };
 
   try {
-    const result = await api("POST", `/api/commands/products/${encodeURIComponent(product_id)}/${movement_type}`, body);
+    const result = await api("POST", `/api/commands/products/${encodeURIComponent(product_id)}/${movementType}`, body);
     commandToast(result);
     ev.target.quantity.value = "";
     ev.target.note.value = "";
@@ -290,15 +295,23 @@ document.querySelectorAll("#mode-switch button").forEach((btn) =>
   }));
 
 $("#btn-catchup").addEventListener("click", async () => {
-  const r = await api("POST", "/api/admin/projections/catch-up");
-  toast(`Projeksiyon ${r.processed} olay işledi`);
-  await refreshAll();
+  try {
+    const r = await api("POST", "/api/admin/projections/catch-up");
+    toast(`Projeksiyon ${r.processed} olay işledi`);
+    await refreshAll();
+  } catch (err) {
+    toast(`✖ ${esc(err.message)}`, "error");
+  }
 });
 
 $("#btn-rebuild").addEventListener("click", async () => {
-  const r = await api("POST", "/api/admin/projections/rebuild");
-  toast(`Okuma modeli silindi ve ${r.processed} olaydan baştan üretildi`);
-  await refreshAll();
+  try {
+    const r = await api("POST", "/api/admin/projections/rebuild");
+    toast(`Okuma modeli silindi ve ${r.processed} olaydan baştan üretildi`);
+    await refreshAll();
+  } catch (err) {
+    toast(`✖ ${esc(err.message)}`, "error");
+  }
 });
 
 $("#btn-refresh-events").addEventListener("click", refreshAll);

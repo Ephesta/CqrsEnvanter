@@ -9,7 +9,7 @@ Her işleyici aynı akışı izler:
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Callable, Union
 
 from app.domain.events import DomainEvent
 from app.domain.exceptions import ConcurrencyError, ProductNotFoundError, ValidationError
@@ -26,6 +26,7 @@ from .commands import (
 from .event_store import EventStore
 
 Subscriber = Callable[[list[DomainEvent]], None]
+Command = Union[RegisterProduct, ReceiveStock, IssueStock, AdjustStock, DeactivateProduct]
 
 
 class CommandBus:
@@ -45,7 +46,7 @@ class CommandBus:
         """Yeni olaylar kaydedildiğinde çağrılacak bir fonksiyon ekler."""
         self._subscribers.append(subscriber)
 
-    def dispatch(self, command) -> CommandResult:
+    def dispatch(self, command: Command) -> CommandResult:
         """Komutu tipine göre doğru işleyiciye yönlendirir."""
         handler = self._handlers.get(type(command))
         if handler is None:
@@ -79,11 +80,14 @@ class CommandBus:
     # İşleyiciler
     # ------------------------------------------------------------------
     def _handle_register(self, cmd: RegisterProduct) -> CommandResult:
-        if cmd.initial_quantity < 0:
+        qty = cmd.initial_quantity
+        if isinstance(qty, bool) or not isinstance(qty, int):
+            raise ValidationError("'initial_quantity' tam sayı olmalıdır")
+        if qty < 0:
             raise ValidationError("Açılış stoğu negatif olamaz")
         product = Product.register(cmd.sku, cmd.name, cmd.category, cmd.unit_price, cmd.min_stock)
-        if cmd.initial_quantity > 0:
-            product.receive_stock(cmd.initial_quantity, "Açılış stoğu")
+        if qty > 0:
+            product.receive_stock(qty, "Açılış stoğu")
         return self._save(product, loaded_version=0)
 
     def _handle_receive(self, cmd: ReceiveStock) -> CommandResult:

@@ -59,6 +59,13 @@ python run.py --seed
 Tarayıcıda **http://localhost:5000** adresini açın. `--seed` parametresi yalnızca olay deposu boşken 6 örnek ürün yükler.
 Veriler `data/` klasöründe tutulur; sıfırdan başlamak için bu klasörü silmeniz yeterlidir.
 
+İsteğe bağlı ortam değişkenleri:
+
+| Değişken | Varsayılan | Açıklama |
+|---|---|---|
+| `ENVANTER_DATA_DIR` | `data/` | `write.db` ve `read.db` dosyalarının klasörü |
+| `ENVANTER_PROJECTION_MODE` | `sync` | Başlangıç projeksiyon modu: `sync` veya `manual` |
+
 ## Testler
 
 ```powershell
@@ -72,7 +79,7 @@ python -m pytest -v
 | `test_commands.py` | Entegrasyon | Komut işleyicileri, başarısız komutun olay yazmaması, abonelik |
 | `test_projections.py` | Entegrasyon | Okuma modeli, kritik stok, idempotent catch-up, rebuild, nihai tutarlılık |
 | `test_queries.py` | Entegrasyon | Arama, filtreler, hareket geçmişi, gösterge paneli |
-| `test_api.py` | Uçtan uca | HTTP durum kodları (201/400/404/409), JSON hata yanıtları, tam akış |
+| `test_api.py` | Uçtan uca | HTTP durum kodları (201/400/404/409), JSON hata yanıtları, kötü veride 400, tam akış |
 
 ## API
 
@@ -92,7 +99,7 @@ python -m pytest -v
 |---|---|
 | GET | `/api/queries/products?q=&category=&low_stock=1&include_inactive=1` |
 | GET | `/api/queries/products/<id>` |
-| GET | `/api/queries/products/<id>/movements` |
+| GET | `/api/queries/products/<id>/movements?limit=50` |
 | GET | `/api/queries/movements?limit=20` |
 | GET | `/api/queries/dashboard` |
 
@@ -100,7 +107,7 @@ python -m pytest -v
 
 | Yöntem | Uç nokta | Açıklama |
 |---|---|---|
-| GET | `/api/admin/events` | Olay deposundaki son olaylar |
+| GET | `/api/admin/events?limit=30` | Olay deposundaki son olaylar (en fazla 500) |
 | GET | `/api/admin/projections/status` | Checkpoint, gecikme (lag), mod |
 | POST | `/api/admin/projections/catch-up` | Bekleyen olayları okuma modeline işle |
 | POST | `/api/admin/projections/rebuild` | Okuma modelini sil, olaylardan baştan üret |
@@ -120,6 +127,14 @@ python -m pytest -v
 | `duplicate_sku` | 409 | Aynı stok kodu zaten var |
 | `concurrency_conflict` | 409 | Ürün başkası tarafından güncellenmiş |
 | `product_inactive` | 409 | Pasif ürüne işlem |
+| `internal_error` | 500 | Beklenmeyen sunucu hatası |
+
+`/api/` altındaki bilinmeyen adres veya yanlış yöntem gibi HTTP hataları da aynı biçimde döner
+(ör. `not_found` 404, `method_not_allowed` 405).
+
+Sayısal alanlar tam sayı olmalıdır (`"5"` kabul edilir, `"5.5"` veya `"abc"` reddedilir);
+miktarlar ve kritik stok en fazla 1.000.000.000, birim fiyat sonlu ve 0–1.000.000.000 aralığında olmalıdır.
+Metin alanlarına (`reference`, `reason` vb.) liste veya nesne gönderilirse `validation_error` döner.
 
 ## Sunum demo senaryosu
 

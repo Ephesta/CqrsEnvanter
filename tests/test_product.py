@@ -102,3 +102,49 @@ def test_urun_olay_gecmisinden_yeniden_kurulur():
     assert yeniden.quantity == 6
     assert yeniden.version == 3
     assert yeniden.sku == "KLV-01"
+
+def test_none_referans_ve_aciklama_cokertmez():
+    urun = yeni_urun(stok=10)
+    urun.receive_stock(1, None)
+    urun.issue_stock(1, None)
+
+    assert urun.pending_events[-1].data["reference"] == ""
+    with pytest.raises(ValidationError):
+        urun.adjust_stock(3, None)
+
+
+@pytest.mark.parametrize("deger", ["5", 2.5, None, True])
+def test_yanlis_tipte_miktar_validation_error_verir(deger):
+    urun = yeni_urun(stok=10)
+    with pytest.raises(ValidationError):
+        urun.receive_stock(deger)
+    with pytest.raises(ValidationError):
+        urun.adjust_stock(deger, "sayım")
+
+
+@pytest.mark.parametrize("fiyat", [float("nan"), float("inf"), "10", 10**12])
+def test_gecersiz_birim_fiyat_reddedilir(fiyat):
+    with pytest.raises(ValidationError):
+        Product.register("A-1", "Ürün", unit_price=fiyat)
+
+
+def test_ust_siniri_asan_miktar_reddedilir():
+    from app.domain.product import MAX_QUANTITY
+
+    urun = yeni_urun(stok=10)
+    with pytest.raises(ValidationError):
+        urun.receive_stock(MAX_QUANTITY)  # 10 + MAX_QUANTITY sınırı aşar
+    with pytest.raises(ValidationError):
+        urun.adjust_stock(MAX_QUANTITY + 1, "sayım")
+
+
+def test_kritik_stok_kurali_yazma_modelinde_de_ayni():
+    urun = yeni_urun(stok=6)  # min_stock = 5
+    assert urun.is_low_stock is False
+
+    urun.issue_stock(1)
+    assert urun.is_low_stock is True  # eşit olduğunda kritik
+
+    urun.issue_stock(5)
+    urun.deactivate()
+    assert urun.is_low_stock is False  # pasif ürün kritik sayılmaz

@@ -12,12 +12,18 @@ Böylece aynı olay iki kez işlenmez ve okuma modeli baştan üretilebilir.
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 import threading
+from contextlib import closing
+from typing import Any
 
 from app.domain import events as ev
 from app.domain.events import DomainEvent
+from app.domain.product import is_low_stock  # kritik stok kuralının tek kaynağı
 from app.write.event_store import EventStore
+
+log = logging.getLogger(__name__)
 
 READ_SCHEMA = """
 CREATE TABLE IF NOT EXISTS product_view (
@@ -68,22 +74,20 @@ PROJECTION_NAME = "inventory"
 
 
 def connect_read_db(db_path: str) -> sqlite3.Connection:
+    """Okuma veritabanına bağlantı açar. Çağıran taraf bağlantıyı kapatmalıdır
+    (ör. `with closing(connect_read_db(...)) as conn, conn:`)."""
     conn = sqlite3.connect(db_path, timeout=10)
     conn.row_factory = sqlite3.Row
     return conn
-
-
-def is_low_stock(quantity: int, min_stock: int) -> bool:
-    """Kritik stok kuralı: miktar, tanımlı kritik seviyeye eşit veya altındaysa."""
-    return min_stock > 0 and quantity <= min_stock
 
 
 class InventoryProjector:
     def __init__(self, event_store: EventStore, read_db_path: str):
         self.event_store = event_store
         self.read_db_path = read_db_path
-        self._lock = threading.Lock()
-        with connect_read_db(read_db_path) as conn:
+        # RLock: rebuild(), kilidi bırakmadan catch_up() çağırabilsin diye.
+        self._lock = threading.RLock()
+        with closing(connect_read_db(read_db_path)) as conn, conn:
             conn.executescript(READ_SCHEMA)
             conn.execute(
                 "INSERT OR IGNORE INTO projection_state (name, last_position) VALUES (?, 0)",
@@ -105,24 +109,26 @@ class InventoryProjector:
                 batch = self.event_store.read_all(after_position=self.checkpoint(), limit=batch_size)
                 if not batch:
                     return processed
-                conn = connect_read_db(self.read_db_path)
-                try:
-                    with conn:  # tek işlem: olaylar + checkpoint birlikte yazılır
-                        for event in batch:
-                            self._project(conn, event)
-                        conn.execute(
-                            "UPDATE projection_state SET last_position = ? WHERE name = ?",
-                            (batch[-1].position, PROJECTION_NAME),
-                        )
-                        self._refresh_category_view(conn)
-                finally:
-                    conn.close()
+                # Tek işlem: olaylar + checkpoint birlikte yazılır. Bir olay hata
+                # verirse tüm parti geri alınır ve checkpoint ilerlemez.
+                with closing(connect_read_db(self.read_db_path)) as conn, conn:
+                    for event in batch:
+                        self._project(conn, event)
+                    conn.execute(
+                        "UPDATE projection_state SET last_position = ? WHERE name = ?",
+                        (batch[-1].position, PROJECTION_NAME),
+                    )
+                    self._refresh_category_view(conn)
                 processed += len(batch)
 
     def rebuild(self) -> int:
-        """Okuma modelini siler ve tüm olayları baştan oynatır."""
+        """Okuma modelini siler ve tüm olayları baştan oynatır.
+
+        Silme ve yeniden oynatma aynı kilit altında yapılır; arada başka bir
+        catch_up çalışıp yarım bir okuma modeli göremez.
+        """
         with self._lock:
-            with connect_read_db(self.read_db_path) as conn:
+            with closing(connect_read_db(self.read_db_path)) as conn, conn:
                 conn.execute("DELETE FROM product_view")
                 conn.execute("DELETE FROM stock_movement_view")
                 conn.execute("DELETE FROM category_view")
@@ -130,16 +136,17 @@ class InventoryProjector:
                     "UPDATE projection_state SET last_position = 0 WHERE name = ?",
                     (PROJECTION_NAME,),
                 )
-        return self.catch_up()
+            return self.catch_up()
 
     def checkpoint(self) -> int:
-        with connect_read_db(self.read_db_path) as conn:
+        """Okuma modeline işlenmiş son olayın konumu (position)."""
+        with closing(connect_read_db(self.read_db_path)) as conn:
             row = conn.execute(
                 "SELECT last_position FROM projection_state WHERE name = ?", (PROJECTION_NAME,)
             ).fetchone()
         return row["last_position"] if row else 0
 
-    def status(self) -> dict:
+    def status(self) -> dict[str, Any]:
         last = self.event_store.last_position()
         cp = self.checkpoint()
         return {
@@ -159,6 +166,7 @@ class InventoryProjector:
         elif event.event_type in (ev.STOCK_RECEIVED, ev.STOCK_ISSUED, ev.STOCK_ADJUSTED):
             self._on_stock_changed(conn, event)
         elif event.event_type == ev.PRODUCT_DEACTIVATED:
+            # is_low_stock(..., active=False) her zaman False'tur: pasif ürün kritik sayılmaz.
             conn.execute(
                 "UPDATE product_view SET is_active = 0, is_low_stock = 0, version = ?, updated_at = ?"
                 " WHERE product_id = ?",
@@ -183,6 +191,7 @@ class InventoryProjector:
             "SELECT * FROM product_view WHERE product_id = ?", (e.aggregate_id,)
         ).fetchone()
         if product is None:
+            log.warning("Ürün okuma modelinde yok, olay atlandı: %s (%s)", e.event_id, e.event_type)
             return
         d = e.data
         new_qty = d["new_quantity"]

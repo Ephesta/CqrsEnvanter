@@ -6,6 +6,10 @@ iş kurallarına dokunmaz. Döndürülen veriler ekranlara hazır (DTO) biçimde
 
 from __future__ import annotations
 
+import sqlite3
+from contextlib import closing
+from typing import Any
+
 from app.domain.exceptions import ProductNotFoundError
 
 from .projections import connect_read_db
@@ -16,7 +20,12 @@ PRODUCT_COLUMNS = (
 )
 
 
-def _product_dto(row) -> dict:
+def _escape_like(text: str) -> str:
+    """LIKE joker karakterlerini (% ve _) düz karakter olarak aratır."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _product_dto(row: sqlite3.Row) -> dict[str, Any]:
     d = dict(row)
     d["is_low_stock"] = bool(d["is_low_stock"])
     d["is_active"] = bool(d["is_active"])
@@ -33,14 +42,15 @@ class InventoryQueries:
         category: str | None = None,
         low_stock_only: bool = False,
         include_inactive: bool = False,
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         sql = f"SELECT {PRODUCT_COLUMNS} FROM product_view WHERE 1=1"
-        params: list = []
+        params: list[Any] = []
         if not include_inactive:
             sql += " AND is_active = 1"
+        search = (search or "").strip()
         if search:
-            sql += " AND (name LIKE ? OR sku LIKE ?)"
-            like = f"%{search.strip()}%"
+            sql += " AND (name LIKE ? ESCAPE '\\' OR sku LIKE ? ESCAPE '\\')"
+            like = f"%{_escape_like(search)}%"
             params += [like, like]
         if category:
             sql += " AND category = ?"
@@ -48,11 +58,11 @@ class InventoryQueries:
         if low_stock_only:
             sql += " AND is_low_stock = 1"
         sql += " ORDER BY name COLLATE NOCASE"
-        with connect_read_db(self.read_db_path) as conn:
+        with closing(connect_read_db(self.read_db_path)) as conn:
             return [_product_dto(r) for r in conn.execute(sql, params).fetchall()]
 
-    def get_product(self, product_id: str) -> dict:
-        with connect_read_db(self.read_db_path) as conn:
+    def get_product(self, product_id: str) -> dict[str, Any]:
+        with closing(connect_read_db(self.read_db_path)) as conn:
             row = conn.execute(
                 f"SELECT {PRODUCT_COLUMNS} FROM product_view WHERE product_id = ?",
                 (product_id,),
@@ -61,25 +71,25 @@ class InventoryQueries:
             raise ProductNotFoundError(product_id)
         return _product_dto(row)
 
-    def get_movements(self, product_id: str | None = None, limit: int = 50) -> list[dict]:
+    def get_movements(self, product_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 500))
         sql = "SELECT * FROM stock_movement_view"
-        params: list = []
+        params: list[Any] = []
         if product_id:
             sql += " WHERE product_id = ?"
             params.append(product_id)
         sql += " ORDER BY position DESC LIMIT ?"
         params.append(limit)
-        with connect_read_db(self.read_db_path) as conn:
+        with closing(connect_read_db(self.read_db_path)) as conn:
             return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
-    def category_summary(self) -> list[dict]:
-        with connect_read_db(self.read_db_path) as conn:
+    def category_summary(self) -> list[dict[str, Any]]:
+        with closing(connect_read_db(self.read_db_path)) as conn:
             rows = conn.execute("SELECT * FROM category_view ORDER BY category").fetchall()
         return [dict(r) for r in rows]
 
-    def dashboard(self) -> dict:
-        with connect_read_db(self.read_db_path) as conn:
+    def dashboard(self) -> dict[str, Any]:
+        with closing(connect_read_db(self.read_db_path)) as conn:
             row = conn.execute(
                 """SELECT COUNT(*) AS product_count,
                           COALESCE(SUM(quantity), 0) AS total_quantity,

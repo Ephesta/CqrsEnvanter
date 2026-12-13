@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import math
+from typing import Any
 
-from flask import Flask, jsonify, request
+from flask import Flask, Response, jsonify, request
 from werkzeug.exceptions import HTTPException
 
 from app.domain.exceptions import DomainError, ValidationError
@@ -12,7 +14,7 @@ from app.domain.exceptions import DomainError, ValidationError
 log = logging.getLogger(__name__)
 
 
-def error_response(code: str, message: str, status: int, **extra):
+def error_response(code: str, message: str, status: int, **extra: Any) -> tuple[Response, int]:
     body = {"error": code, "message": message}
     body.update(extra)
     return jsonify(body), status
@@ -46,20 +48,22 @@ def require_json() -> dict:
     return data
 
 
-def require_field(data: dict, name: str):
+def require_field(data: dict, name: str) -> Any:
+    """Alanın var ve boş olmadığını garanti eder; değeri döndürür."""
     if name not in data or data[name] is None or data[name] == "":
         raise ValidationError(f"'{name}' alanı zorunludur")
     return data[name]
 
 
-def optional_int(data: dict, name: str):
+def optional_int(data: dict, name: str) -> int | None:
+    """Alan yoksa veya boşsa None, varsa tam sayıya çevrilmiş değeri döndürür."""
     value = data.get(name)
     if value is None or value == "":
         return None
     return as_int(value, name)
 
 
-def as_int(value, name: str) -> int:
+def as_int(value: Any, name: str) -> int:
     """Formdan gelen "5" gibi değerleri kabul eder, "5.5" veya "abc" reddedilir."""
     if isinstance(value, bool):
         raise ValidationError(f"'{name}' tam sayı olmalıdır")
@@ -67,16 +71,34 @@ def as_int(value, name: str) -> int:
         return value
     if isinstance(value, float) and value.is_integer():
         return int(value)
-    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
-        return int(value.strip())
+    if isinstance(value, str):
+        text = value.strip()
+        digits = text[1:] if text[:1] in "+-" else text
+        if digits.isascii() and digits.isdigit():
+            return int(text)
     raise ValidationError(f"'{name}' tam sayı olmalıdır")
 
 
-def as_float(value, name: str) -> float:
-    """Formdan gelen "12.5" gibi değerleri sayıya çevirir."""
-    if isinstance(value, bool):
+def as_float(value: Any, name: str) -> float:
+    """Formdan gelen "12.5" gibi değerleri sayıya çevirir; NaN ve sonsuz reddedilir."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise ValidationError(f"'{name}' sayı olmalıdır")
     try:
-        return float(value)
-    except (TypeError, ValueError):
+        result = float(value)
+    except (ValueError, OverflowError):
         raise ValidationError(f"'{name}' sayı olmalıdır") from None
+    if not math.isfinite(result):
+        raise ValidationError(f"'{name}' geçerli bir sayı olmalıdır")
+    return result
+
+
+def as_text(value: Any, name: str, default: str = "") -> str:
+    """Metin alanını doğrular. None -> default; sayılar metne çevrilir;
+    liste/nesne gibi değerler reddedilir (str() ile "['x']" gibi çöp üretmemek için)."""
+    if value is None:
+        return default
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    raise ValidationError(f"'{name}' metin olmalıdır")

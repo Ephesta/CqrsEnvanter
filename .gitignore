@@ -1,10 +1,25 @@
+# Python
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
 .pytest_cache/
+.coverage
+htmlcov/
+
+# Yerel veritabanları (data/ klasörü uygulama tarafından oluşturulur)
 data/
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Kurulum betikleri ve günlükler
 adim*.bat
-adim*-log.txt
+*-log.txt
+*.log
+
+# Editör / IDE / işletim sistemi
 .vscode/
 .idea/
+.DS_Store
+Thumbs.db

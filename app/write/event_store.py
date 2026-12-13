@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from typing import Iterable
 
 from app.domain.events import PRODUCT_REGISTERED, DomainEvent
@@ -34,7 +35,7 @@ CREATE TABLE IF NOT EXISTS sku_registry (
 class EventStore:
     def __init__(self, db_path: str):
         self.db_path = db_path
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             conn.executescript(SCHEMA)
 
     def _connect(self) -> sqlite3.Connection:
@@ -80,8 +81,13 @@ class EventStore:
             conn.execute("COMMIT")
             return stored
         except sqlite3.IntegrityError as exc:
+            # (aggregate_id, version) çakışması: araya başka bir yazma girmiş.
             conn.execute("ROLLBACK")
-            raise ConcurrencyError(aggregate_id, expected_version, -1) from exc
+            actual = conn.execute(
+                "SELECT COALESCE(MAX(version), 0) FROM events WHERE aggregate_id = ?",
+                (aggregate_id,),
+            ).fetchone()[0]
+            raise ConcurrencyError(aggregate_id, expected_version, actual) from exc
         except Exception:
             if conn.in_transaction:
                 conn.execute("ROLLBACK")
@@ -100,7 +106,7 @@ class EventStore:
     # ------------------------------------------------------------------
     def load_stream(self, aggregate_id: str) -> list[DomainEvent]:
         """Bir ürünün tüm olaylarını sırasıyla getirir."""
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT * FROM events WHERE aggregate_id = ? ORDER BY version", (aggregate_id,)
             ).fetchall()
@@ -108,7 +114,7 @@ class EventStore:
 
     def read_all(self, after_position: int = 0, limit: int = 1000) -> list[DomainEvent]:
         """Tüm ürünlerin olaylarını depoya yazılma sırasıyla getirir."""
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             rows = conn.execute(
                 "SELECT * FROM events WHERE position > ? ORDER BY position LIMIT ?",
                 (after_position, limit),
@@ -116,11 +122,11 @@ class EventStore:
         return [_row_to_event(r) for r in rows]
 
     def last_position(self) -> int:
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             return conn.execute("SELECT COALESCE(MAX(position), 0) FROM events").fetchone()[0]
 
     def count(self) -> int:
-        with self._connect() as conn:
+        with closing(self._connect()) as conn:
             return conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
 
 

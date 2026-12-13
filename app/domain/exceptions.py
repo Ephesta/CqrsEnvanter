@@ -24,11 +24,14 @@ class ValidationError(DomainError):
 
 
 class ProductNotFoundError(DomainError):
+    """İstenen kimlikte ürün yok."""
+
     code = "product_not_found"
     http_status = 404
 
     def __init__(self, product_id: str):
         super().__init__(f"Ürün bulunamadı: {product_id}")
+        self.product_id = product_id
 
 
 class InsufficientStockError(DomainError):
@@ -44,6 +47,8 @@ class InsufficientStockError(DomainError):
 
 
 class DuplicateSkuError(DomainError):
+    """Aynı stok kodu (SKU) ile ikinci bir ürün kaydedilmek istendi."""
+
     code = "duplicate_sku"
     http_status = 409
 
@@ -52,6 +57,8 @@ class DuplicateSkuError(DomainError):
 
 
 class ProductInactiveError(DomainError):
+    """Pasifleştirilmiş ürün üzerinde işlem yapılmak istendi."""
+
     code = "product_inactive"
     http_status = 409
 
@@ -69,3 +76,6 @@ class ConcurrencyError(DomainError):
         super().__init__(
             f"Eşzamanlılık çakışması: beklenen sürüm {expected}, güncel sürüm {actual}"
         )
+        self.aggregate_id = aggregate_id
+        self.expected = expected
+        self.actual = actual

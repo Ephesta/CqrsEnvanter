@@ -7,14 +7,18 @@ olaylardır.
 
 from __future__ import annotations
 
+import logging
 import os
 
+from app.domain.events import DomainEvent
 from app.read.projections import InventoryProjector
 from app.read.queries import InventoryQueries
 from app.write.event_store import EventStore
 from app.write.handlers import CommandBus
 
 PROJECTION_MODES = ("sync", "manual")
+
+log = logging.getLogger(__name__)
 
 
 class Container:
@@ -41,6 +45,17 @@ class Container:
             raise ValueError(f"Geçersiz projeksiyon modu: {mode}")
         self.projection_mode = mode
 
-    def _on_events(self, events) -> None:
-        if self.projection_mode == "sync":
+    def _on_events(self, events: list[DomainEvent]) -> None:
+        """Yeni olaylar kaydedildiğinde çağrılır (yalnızca "sync" modda projeksiyon yapar).
+
+        Olaylar bu noktada olay deposuna kalıcı olarak yazılmıştır; komut başarılıdır.
+        Projeksiyon hata verse bile komutu 500 ile başarısız göstermek yanlış olur
+        (istemci komutu tekrar gönderir ve stok iki kez işlenir). Hata loglanır,
+        okuma modeli geride kalır ve durum ekranında "lag" olarak görünür.
+        """
+        if self.projection_mode != "sync":
+            return
+        try:
             self.projector(events)
+        except Exception:
+            log.exception("Projeksiyon güncellenemedi; okuma modeli geride kaldı")
