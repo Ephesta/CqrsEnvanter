@@ -43,7 +43,7 @@ yazma ve okuma  modelleri birbirinden tamamen ayrıştırılmıştır.
 ## Kurulum
 
 ```powershell
-git clone <depo-adresi>
+git clone https://github.com/Ephesta/CqrsEnvanter.git
 cd CqrsEnvanter
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
