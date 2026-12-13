@@ -83,7 +83,7 @@ python -m pytest -v
 
 ## API
 
-### Komutlar (yazma) — veri döndürmez, yalnızca `product_id`, `version`, `events`
+### Komutlar — veri döndürmez, yalnızca `product_id`, `version`, `events`
 
 | Yöntem | Uç nokta | Gövde |
 |---|---|---|
@@ -93,7 +93,7 @@ python -m pytest -v
 | POST | `/api/commands/products/<id>/adjust` | `{counted_quantity, reason, expected_version?}` |
 | POST | `/api/commands/products/<id>/deactivate` | `{expected_version?}` (isteğe bağlı) |
 
-### Sorgular (okuma)
+### Sorgular
 
 | Yöntem | Uç nokta |
 |---|---|
