@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CQRS Envanter Yönetim Sistemi</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>CQRS Envanter Yönetim Sistemi</h1>
+    <p class="subtitle">Komut (yazma) ve sorgu (okuma) modelleri ayrıştırılmış stok takibi</p>
+  </div>
+  <div class="projection-pill" id="projection-pill" title="Projeksiyon durumu">
+    <span class="dot"></span><span id="projection-text">Projeksiyon…</span>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- ============== KOMUT TARAFI ============== -->
+  <section class="side side-command">
+    <div class="side-head">
+      <span class="tag tag-command">KOMUT</span>
+      <h2>Yazma Modeli</h2>
+      <p>Komutlar iş kurallarından geçer, olay deposuna olay olarak yazılır. Veri döndürmez.</p>
+    </div>
+
+    <form id="form-register" class="card">
+      <h3>Yeni Ürün Kaydet <code>RegisterProduct</code></h3>
+      <div class="grid2">
+        <label>Stok Kodu (SKU)<input name="sku" required placeholder="KLV-001"></label>
+        <label>Kategori<input name="category" placeholder="Elektronik" list="category-list"></label>
+      </div>
+      <label>Ürün Adı<input name="name" required placeholder="Mekanik Klavye"></label>
+      <div class="grid3">
+        <label>Birim Fiyat (₺)<input name="unit_price" type="number" step="0.01" min="0" value="0"></label>
+        <label>Kritik Stok<input name="min_stock" type="number" min="0" value="5"></label>
+        <label>Açılış Stoğu<input name="initial_quantity" type="number" min="0" value="0"></label>
+      </div>
+      <button type="submit" class="btn btn-primary">Ürünü Kaydet</button>
+    </form>
+
+    <form id="form-movement" class="card">
+      <h3>Stok Hareketi <code id="movement-cmd">ReceiveStock</code></h3>
+      <label>Ürün<select name="product_id" id="movement-product" required></select></label>
+      <div class="segmented" id="movement-type">
+        <button type="button" data-type="receive" class="active">Giriş</button>
+        <button type="button" data-type="issue">Çıkış</button>
+        <button type="button" data-type="adjust">Sayım Düzeltme</button>
+      </div>
+      <div class="grid2">
+        <label id="qty-label"><span>Miktar</span><input name="quantity" type="number" min="0" required></label>
+        <label id="note-label"><span>Referans / Not</span><input name="note" placeholder="İrsaliye no, sipariş no…"></label>
+      </div>
+      <label class="checkbox"><input type="checkbox" name="use_version" checked>
+        İyimser eşzamanlılık kontrolü (okunan sürümü gönder)</label>
+      <button type="submit" class="btn btn-primary">Komutu Gönder</button>
+    </form>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>Olay Deposu <small id="event-total"></small></h3>
+        <button class="btn btn-ghost" id="btn-refresh-events">Yenile</button>
+      </div>
+      <ol class="event-list" id="event-list"></ol>
+    </div>
+  </section>
+
+  <!-- ============== SORGU TARAFI ============== -->
+  <section class="side side-query">
+    <div class="side-head">
+      <span class="tag tag-query">SORGU</span>
+      <h2>Okuma Modeli</h2>
+      <p>Projeksiyonlarla üretilen, ekrana hazır ayrı veritabanından okunur.</p>
+    </div>
+
+    <div class="stats" id="stats">
+      <div class="stat"><span>Aktif Ürün</span><strong id="st-products">0</strong></div>
+      <div class="stat"><span>Toplam Adet</span><strong id="st-qty">0</strong></div>
+      <div class="stat"><span>Stok Değeri</span><strong id="st-value">₺0</strong></div>
+      <div class="stat warn"><span>Kritik Stok</span><strong id="st-low">0</strong></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>Ürünler <small>product_view</small></h3>
+        <div class="filters">
+          <input id="filter-q" placeholder="Ad veya SKU ara…">
+          <select id="filter-category"><option value="">Tüm kategoriler</option></select>
+          <label class="checkbox"><input type="checkbox" id="filter-low"> Kritik</label>
+          <label class="checkbox"><input type="checkbox" id="filter-inactive"> Pasifler</label>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>SKU</th><th>Ürün</th><th>Kategori</th><th class="num">Stok</th><th class="num">Değer</th><th class="num">Sürüm</th></tr></thead>
+          <tbody id="product-rows"></tbody>
+        </table>
+        <p class="empty" id="product-empty" hidden>Kayıt bulunamadı.</p>
+      </div>
+    </div>
+
+    <div class="grid2 top">
+      <div class="card">
+        <h3>Kategori Özeti <small>category_view</small></h3>
+        <table class="compact">
+          <thead><tr><th>Kategori</th><th class="num">Ürün</th><th class="num">Adet</th><th class="num">Değer</th></tr></thead>
+          <tbody id="category-rows"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Son Hareketler <small>stock_movement_view</small></h3>
+        <ul class="movement-list" id="movement-list"></ul>
+      </div>
+    </div>
+
+    <div class="card projection-card">
+      <h3>Projeksiyon Yönetimi</h3>
+      <p class="muted">“Manuel” modda komutlar yazılır ama okuma modeli güncellenmez — nihai tutarlılığı (eventual consistency) göstermek için.</p>
+      <div class="projection-actions">
+        <div class="segmented" id="mode-switch">
+          <button type="button" data-mode="sync">Senkron</button>
+          <button type="button" data-mode="manual">Manuel</button>
+        </div>
+        <button class="btn" id="btn-catchup">Yetiş (Catch-up)</button>
+        <button class="btn btn-danger" id="btn-rebuild">Baştan Oluştur (Rebuild)</button>
+      </div>
+      <pre class="status-box" id="projection-status"></pre>
+    </div>
+  </section>
+</main>
+
+<!-- Ürün detayı -->
+<dialog id="product-dialog">
+  <div class="dialog-head">
+    <h3 id="dlg-title"></h3>
+    <button class="btn btn-ghost" id="dlg-close" aria-label="Kapat">✕</button>
+  </div>
+  <dl class="details" id="dlg-details"></dl>
+  <h4>Hareket Geçmişi</h4>
+  <ul class="movement-list" id="dlg-movements"></ul>
+  <div class="dialog-foot">
+    <button class="btn btn-danger" id="dlg-deactivate">Ürünü Pasifleştir</button>
+  </div>
+</dialog>
+
+<datalist id="category-list"></datalist>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
