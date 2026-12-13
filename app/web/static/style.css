@@ -159,5 +159,43 @@ dialog h4 { margin: 16px 0 8px; }
   position: fixed; bottom: 22px; right: 22px; max-width: 460px; padding: 12px 16px; border-radius: 9px;
   background: #111827; color: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); z-index: 10;
 }
+.toast { cursor: pointer; line-height: 1.45; }
 .toast.error { background: var(--danger); }
 .toast code { background: rgba(255, 255, 255, 0.15); padding: 1px 5px; border-radius: 4px; }
+.toast small { display: block; margin-top: 4px; color: rgba(255, 255, 255, 0.78); }
+
+/* ---------------- Kullanılabilirlik eklemeleri ---------------- */
+.btn:disabled, .btn:disabled:hover { opacity: 0.55; cursor: not-allowed; background: #fff; }
+.btn-primary:disabled, .btn-primary:disabled:hover { background: var(--cmd); }
+.btn-primary[data-kind="issue"] { background: var(--danger); border-color: var(--danger); }
+.btn-primary[data-kind="issue"]:hover, .btn-primary[data-kind="issue"]:disabled { background: #991b1b; }
+.btn-primary[data-kind="adjust"] { background: var(--warn); border-color: var(--warn); }
+.btn-primary[data-kind="adjust"]:hover, .btn-primary[data-kind="adjust"]:disabled { background: #92400e; }
+.btn:focus-visible, .segmented button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+
+.sku-input { text-transform: uppercase; }
+.sku-input::placeholder { text-transform: none; }
+
+.hint { margin: 0; font-size: 12.5px; color: var(--muted); min-height: 1em; }
+.hint:empty { display: none; }
+.hint.warn { color: var(--warn); font-weight: 600; }
+.product-info { margin: 0; padding: 8px 10px; border-radius: 7px; background: #f9fafb; border: 1px solid var(--line); font-size: 13px; }
+
+.badge.danger { background: #fee2e2; color: var(--danger); }
+#product-rows tr.low td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+#product-rows tr:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; }
+.empty .btn { margin-left: 6px; color: var(--qry); }
+
+.stat.clickable { cursor: pointer; transition: border-color 0.15s; }
+.stat.clickable:hover { border-color: var(--warn); }
+.stat.clickable.active { border-color: var(--warn); background: #fffbeb; }
+
+.projection-summary { margin: 0; padding: 8px 10px; border-radius: 7px; font-size: 13px; }
+.projection-summary.ok { background: #f0fdf4; color: var(--ok); }
+.projection-summary.lag { background: #fffbeb; color: var(--warn); }
+.projection-card details summary { cursor: pointer; color: var(--muted); font-size: 12.5px; margin-bottom: 6px; }
+
+.dialog-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.dialog-foot { align-items: center; gap: 12px; }
+.dialog-foot .hint { margin-right: auto; }
+time { white-space: nowrap; }
