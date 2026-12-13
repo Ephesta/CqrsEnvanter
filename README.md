@@ -1,11 +1,11 @@
 # CQRS Tabanlı Envanter Yönetim Sistemi
 
 Stok takibi yapan bir web uygulaması. **CQRS (Command Query Responsibility Segregation)** desenine göre
-yazma (komut) ve okuma (sorgu) modelleri birbirinden tamamen ayrıştırılmıştır.
+yazma ve okuma  modelleri birbirinden tamamen ayrıştırılmıştır.
 
-- **Yazma modeli:** `Product` aggregate'i iş kurallarını uygular. Her değişiklik **olay deposuna** (`data/write.db`) değiştirilemez bir olay olarak yazılır (Event Sourcing).
+- **Yazma modeli:** `Product` aggregate'i iş kurallarını uygular. Her değişiklik **olay deposuna** (`data/write.db`) değiştirilemez bir olay olarak yazılır.
 - **Okuma modeli:** **Projektör** olayları işleyerek ayrı bir veritabanında (`data/read.db`) ekranlara hazır tablolar üretir.
-- **Projeksiyon:** Okuma modeli istenen an silinip tüm olaylardan baştan üretilebilir (rebuild). Manuel modda nihai tutarlılık (eventual consistency) canlı gösterilebilir.
+- **Projeksiyon:** Okuma modeli istenen an silinip tüm olaylardan baştan üretilebilir. Manuel modda nihai tutarlılık canlı gösterilebilir.
 
 ## Mimari
 
