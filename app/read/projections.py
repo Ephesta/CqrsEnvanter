@@ -73,11 +73,25 @@ CREATE TABLE IF NOT EXISTS projection_state (
 PROJECTION_NAME = "inventory"
 
 
+def search_fold(text: str | None) -> str | None:
+    """Arama için Türkçe uyumlu harf katlama.
+
+    SQLite LIKE yalnızca ASCII harflerde büyük/küçük harf ayırt etmez; "Ölçüm"
+    "ölçüm" ile eşleşmez. Bu fonksiyon metni küçük harfe çevirir ve I/İ/ı/i
+    harflerini aynı harf sayar; böylece "MONİTÖR", "monitör", "IŞIK" ve "ışık"
+    aramaları da bulunur.
+    """
+    if text is None:
+        return None
+    return text.replace("İ", "i").replace("I", "i").replace("ı", "i").lower()
+
+
 def connect_read_db(db_path: str) -> sqlite3.Connection:
     """Okuma veritabanına bağlantı açar. Çağıran taraf bağlantıyı kapatmalıdır
     (ör. `with closing(connect_read_db(...)) as conn, conn:`)."""
     conn = sqlite3.connect(db_path, timeout=10)
     conn.row_factory = sqlite3.Row
+    conn.create_function("search_fold", 1, search_fold, deterministic=True)
     return conn
 
 

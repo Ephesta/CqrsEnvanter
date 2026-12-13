@@ -12,7 +12,7 @@ from typing import Any
 
 from app.domain.exceptions import ProductNotFoundError
 
-from .projections import connect_read_db
+from .projections import connect_read_db, search_fold
 
 PRODUCT_COLUMNS = (
     "product_id, sku, name, category, unit_price, min_stock, quantity, stock_value,"
@@ -49,8 +49,9 @@ class InventoryQueries:
             sql += " AND is_active = 1"
         search = (search or "").strip()
         if search:
-            sql += " AND (name LIKE ? ESCAPE '\\' OR sku LIKE ? ESCAPE '\\')"
-            like = f"%{_escape_like(search)}%"
+            sql += (" AND (search_fold(name) LIKE ? ESCAPE '\\'"
+                    " OR search_fold(sku) LIKE ? ESCAPE '\\')")
+            like = f"%{_escape_like(search_fold(search))}%"
             params += [like, like]
         if category:
             sql += " AND category = ?"

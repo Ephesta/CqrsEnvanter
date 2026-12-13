@@ -30,6 +30,24 @@ def test_listeleme_arama_ve_filtreler(sistem):
     assert [p["sku"] for p in sorgu.list_products(low_stock_only=True)] == ["KLV-01"]
 
 
+@pytest.mark.parametrize("arama", ["ölçüm", "ÖLÇÜM", "ışığı", "IŞIĞI", "işiği", "monitör", "MONİTÖR", "çağ"])
+def test_arama_turkce_harflerde_buyuk_kucuk_harf_ayirt_etmez(sistem, arama):
+    bus, sorgu = sistem
+    bus.dispatch(RegisterProduct("TR-01", "Çağrı Ölçüm Işığı Monitör"))
+    bus.dispatch(RegisterProduct("XX-01", "Klavye"))
+
+    assert [p["sku"] for p in sorgu.list_products(search=arama)] == ["TR-01"]
+
+
+def test_ascii_arama_eskisi_gibi_calisir(sistem):
+    bus, sorgu = sistem
+    bus.dispatch(RegisterProduct("kit-01", "IPHONE Kılıf"))  # SKU büyük harfe çevrilir: KIT-01
+
+    assert len(sorgu.list_products(search="kit")) == 1
+    assert len(sorgu.list_products(search="iphone")) == 1
+    assert len(sorgu.list_products(search="kılıf")) == 1
+
+
 def test_pasif_urunler_varsayilan_olarak_gizlenir(sistem):
     bus, sorgu = sistem
     urun_id = bus.dispatch(RegisterProduct("KLV-01", "Klavye")).product_id

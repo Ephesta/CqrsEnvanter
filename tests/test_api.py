@@ -114,6 +114,9 @@ def test_kotu_veri_her_zaman_400_doner_ve_okuma_modeli_takilmaz(client):
         (f"/api/commands/products/{urun_id}/receive", {"quantity": "--5"}),
         (f"/api/commands/products/{urun_id}/receive", {"quantity": "²"}),
         (f"/api/commands/products/{urun_id}/receive", {"quantity": 10**30}),
+        (f"/api/commands/products/{urun_id}/receive", {"quantity": "9" * 5000}),
+        (f"/api/commands/products/{urun_id}/issue", {"quantity": 1, "expected_version": "1" * 5000}),
+        ("/api/commands/products", {"sku": "N-5", "name": "Ad", "initial_quantity": "1" * 5000}),
         (f"/api/commands/products/{urun_id}/receive", {"quantity": 1, "reference": ["x"]}),
         (f"/api/commands/products/{urun_id}/issue", {"quantity": 1, "expected_version": "abc"}),
         (f"/api/commands/products/{urun_id}/adjust", {"counted_quantity": 2, "reason": {"a": 1}}),
@@ -130,6 +133,13 @@ def test_kotu_veri_her_zaman_400_doner_ve_okuma_modeli_takilmaz(client):
     assert durum["event_store_position"] == 2
     assert durum["up_to_date"] is True
     assert client.post(f"/api/commands/products/{urun_id}/receive", json={"quantity": 1}).status_code == 200
+
+
+def test_acilis_stogu_siniri_dogru_alan_adiyla_reddedilir(client):
+    res = client.post("/api/commands/products", json={"sku": "A", "name": "B", "initial_quantity": 10**9 + 1})
+
+    assert res.status_code == 400
+    assert "'initial_quantity'" in res.get_json()["message"]
 
 
 def test_bos_referans_ve_null_alanlar_kabul_edilir(client):

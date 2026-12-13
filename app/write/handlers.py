@@ -13,7 +13,7 @@ from typing import Callable, Union
 
 from app.domain.events import DomainEvent
 from app.domain.exceptions import ConcurrencyError, ProductNotFoundError, ValidationError
-from app.domain.product import Product
+from app.domain.product import MAX_QUANTITY, Product
 
 from .commands import (
     AdjustStock,
@@ -85,6 +85,8 @@ class CommandBus:
             raise ValidationError("'initial_quantity' tam sayı olmalıdır")
         if qty < 0:
             raise ValidationError("Açılış stoğu negatif olamaz")
+        if qty > MAX_QUANTITY:
+            raise ValidationError(f"'initial_quantity' en fazla {MAX_QUANTITY} olabilir")
         product = Product.register(cmd.sku, cmd.name, cmd.category, cmd.unit_price, cmd.min_stock)
         if qty > 0:
             product.receive_stock(qty, "Açılış stoğu")

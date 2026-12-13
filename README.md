@@ -143,5 +143,9 @@ Metin alanlarına (`reference`, `reason` vb.) liste veya nesne gönderilirse `va
 3. Stoktan fazla çıkış deneyin → `Yetersiz stok` hatası; olay deposuna hiçbir şey yazılmaz.
 4. İki sekme açın; birinde çıkış yapın, diğerinde yenilemeden çıkış yapın → eşzamanlılık çakışması.
 5. Projeksiyonu **Manuel** yapın, giriş yapın → komut kabul edilir ama tablo değişmez ("1 olay geride"). **Yetiş** ile güncellenir.
+   *Not:* Manuel modda aynı ürüne **Yetiş** demeden ikinci bir komut gönderilirse, "İyimser eşzamanlılık kontrolü"
+   işaretliyken komut `409 concurrency_conflict` ile reddedilir: arayüz sürümü geride kalmış okuma modelinden alır.
+   Bu bir hata değil, nihai tutarlılık ile iyimser kilidin birlikte çalıştığının kanıtıdır. Çakışmasız göstermek için
+   kutuyu kaldırın ya da her ürüne tek komut gönderin.
 6. **Baştan Oluştur** → okuma veritabanı silinip olaylardan aynen yeniden üretilir.
 7. `python -m pytest -v` ile testleri gösterin.

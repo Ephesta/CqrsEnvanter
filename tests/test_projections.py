@@ -1,5 +1,7 @@
 """Projeksiyon testleri: olaylardan okuma modelinin doğru üretilmesi."""
 
+from contextlib import closing
+
 import pytest
 
 from app.read.projections import InventoryProjector, connect_read_db
@@ -19,12 +21,12 @@ def sistem(tmp_path):
 
 
 def urun_satiri(projektor, urun_id):
-    with connect_read_db(projektor.read_db_path) as conn:
+    with closing(connect_read_db(projektor.read_db_path)) as conn:
         return conn.execute("SELECT * FROM product_view WHERE product_id = ?", (urun_id,)).fetchone()
 
 
 def hareketler(projektor, urun_id):
-    with connect_read_db(projektor.read_db_path) as conn:
+    with closing(connect_read_db(projektor.read_db_path)) as conn:
         return conn.execute(
             "SELECT * FROM stock_movement_view WHERE product_id = ? ORDER BY position", (urun_id,)
         ).fetchall()
@@ -72,7 +74,7 @@ def test_kategori_ozeti_sadece_aktif_urunleri_sayar(sistem):
     k = bus.dispatch(RegisterProduct("K-1", "Kalem", "Kırtasiye")).product_id
     bus.dispatch(DeactivateProduct(k))
 
-    with connect_read_db(projektor.read_db_path) as conn:
+    with closing(connect_read_db(projektor.read_db_path)) as conn:
         ozet = conn.execute("SELECT * FROM category_view").fetchall()
 
     assert len(ozet) == 1

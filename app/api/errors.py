@@ -75,6 +75,10 @@ def as_int(value: Any, name: str) -> int:
         text = value.strip()
         digits = text[1:] if text[:1] in "+-" else text
         if digits.isascii() and digits.isdigit():
+            # Python 4300 haneden uzun metni int'e çevirmeyi reddeder (ValueError -> 500).
+            # Bu uzunlukta bir sayı zaten hiçbir alanda geçerli değildir.
+            if len(digits) > 18:
+                raise ValidationError(f"'{name}' çok büyük bir sayı")
             return int(text)
     raise ValidationError(f"'{name}' tam sayı olmalıdır")
 
